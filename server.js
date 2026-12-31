@@ -2,11 +2,65 @@ const express = require('express');
 const path = require('path');
 const app = express();
 const KEY = process.env.API_KEY;
-const LEAGUES = ['PL', 'PD', 'SA', 'BL1', 'FL1'];
+const LEAGUES = ['PL', 'PD', 'SA', 'BL1', 'FL1', 'DED', 'PPL'];
 const cache = {};
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/icon.png', (req, res) => res.sendFile(path.join(__dirname, 'icon.png')));
+
+// 스코틀랜드는 football-data.org 무료 요금제에 없어서 Highlightly 사용
+let spl;
+async function splLeague() {
+  if (spl) return spl;
+  const q = new URLSearchParams({ leagueName: 'Premiership', countryName: 'Scotland' });
+  const l = (await hl('/leagues?' + q)).data.find(x => x.name === 'Premiership');
+  spl = { leagueId: l.id, season: Math.max(...l.seasons.map(x => x.season)) };
+  return spl;
+}
+
+app.get('/matches/SPL', async (req, res) => {
+  const hit = cache.SPL;
+  if (hit && Date.now() - hit.time < 60 * 60 * 1000) return res.json(hit.data);
+  try {
+    const league = await splLeague();
+    let all = [], total = 1;
+    for (let offset = 0; offset < total && offset < 500; offset += 100) {
+      const page = await hl('/matches?' + new URLSearchParams({ ...league, limit: 100, offset }));
+      all = all.concat(page.data);
+      total = page.pagination.totalCount;
+    }
+    const matches = all.filter(x => x.state.description.startsWith('Finished')).map(x => {
+      const [home, away] = x.state.score.current.split(' - ').map(Number);
+      ids['h' + x.id] = x.id;
+      return { id: 'h' + x.id, utcDate: x.date, matchday: (x.round.match(/\d+$/) || [])[0],
+        homeTeam: { name: x.homeTeam.name }, awayTeam: { name: x.awayTeam.name },
+        score: { fullTime: { home, away } } };
+    });
+    cache.SPL = { time: Date.now(), data: { matches } };
+    res.json({ matches });
+  } catch (e) {
+    console.error(e.message);
+    res.sendStatus(502);
+  }
+});
+
+app.get('/standings/SPL', async (req, res) => {
+  const hit = tables.SPL;
+  if (hit && Date.now() - hit.time < 60 * 60 * 1000) return res.json(hit.data);
+  try {
+    const json = await hl('/standings?' + new URLSearchParams(await splLeague()));
+    const data = json.groups[0].standings.map(t => ({
+      position: t.position, team: { name: t.team.name }, playedGames: t.total.games,
+      won: t.total.wins, draw: t.total.draws, lost: t.total.loses,
+      goalDifference: t.total.scoredGoals - t.total.receivedGoals, points: t.points
+    })).sort((a, b) => a.position - b.position);
+    tables.SPL = { time: Date.now(), data };
+    res.json(data);
+  } catch (e) {
+    console.error(e.message);
+    res.sendStatus(502);
+  }
+});
 
 app.get('/matches/:league', async (req, res) => {
   const code = req.params.league;
@@ -29,7 +83,9 @@ app.get('/matches/:league', async (req, res) => {
 const HKEY = process.env.HIGHLIGHTLY_KEY;
 const HL = {
   PL: ['Premier League', 'England'], PD: ['La Liga', 'Spain'], SA: ['Serie A', 'Italy'],
-  BL1: ['Bundesliga', 'Germany'], FL1: ['Ligue 1', 'France']
+  BL1: ['Bundesliga', 'Germany'], FL1: ['Ligue 1', 'France'],
+  DED: ['Eredivisie', 'Netherlands'], PPL: ['Primeira Liga', 'Portugal'],
+  SPL: ['Premiership', 'Scotland']
 };
 const days = {}, goals = {};
 
