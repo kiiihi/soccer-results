@@ -16,6 +16,8 @@
   .card{display:flex;align-items:center;gap:10px;margin:6px 12px;padding:14px;background:#fff;border-radius:12px}
   .card span{flex:1}.card span:last-child{text-align:right}.card b{font-size:18px}
   .msg{padding:16px}
+  .card{cursor:pointer}
+  .detail{margin:-6px 12px 6px;padding:12px 14px;background:#fff;border-radius:0 0 12px 12px;border-top:1px solid #e5e7eb;font-size:14px;line-height:1.8;white-space:pre-line}
 </style>
 </head>
 <body>
@@ -46,6 +48,24 @@ async function load(code,btn){
       const card=add('card','');
       [['span',m.homeTeam.shortName||m.homeTeam.name],['b',m.score.fullTime.home+' - '+m.score.fullTime.away],['span',m.awayTeam.shortName||m.awayTeam.name]]
         .forEach(([tag,text])=>{const el=document.createElement(tag);el.textContent=text;card.appendChild(el);});
+      let detail;
+      card.onclick=()=>{
+        if(detail){detail.remove();detail=null;return;}
+        const h=m.score.halfTime,f=m.score.fullTime,lines=[];
+        lines.push('킥오프: '+new Date(m.utcDate).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}));
+        if(m.matchday) lines.push('라운드: '+m.matchday);
+        if(h&&h.home!=null){
+          lines.push('전반: '+h.home+' - '+h.away);
+          lines.push('후반: '+(f.home-h.home)+' - '+(f.away-h.away));
+        }
+        lines.push('최종: '+f.home+' - '+f.away);
+        const ref=(m.referees||[]).find(r=>r.type==='REFEREE');
+        if(ref) lines.push('주심: '+ref.name);
+        detail=document.createElement('div');
+        detail.className='detail';
+        detail.textContent=lines.join('\n');
+        card.after(detail);
+      };
     });
   }catch(e){
     if(current!==code) return;
