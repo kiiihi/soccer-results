@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>축구 결과</title>
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<style>
+  body{margin:0;font-family:-apple-system,sans-serif;background:#f3f4f6;color:#111827}
+  header{background:#111827;color:#fff;padding:16px;font-size:20px;font-weight:700}
+  #leagues{display:flex;gap:8px;overflow-x:auto;padding:12px;background:#fff}
+  button{border:0;padding:8px 14px;border-radius:999px;background:#e5e7eb;color:#111827;white-space:nowrap}
+  button.on{background:#2563eb;color:#fff}
+  .date{padding:12px 16px 4px;color:#6b7280;font-size:13px}
+  .card{display:flex;align-items:center;gap:10px;margin:6px 12px;padding:14px;background:#fff;border-radius:12px}
+  .card span{flex:1}.card span:last-child{text-align:right}.card b{font-size:18px}
+  .msg{padding:16px}
+</style>
+</head>
+<body>
+<header>축구 결과</header>
+<div id="leagues"></div>
+<div id="list"></div>
+<script>
+const LEAGUES={PL:'프리미어리그',PD:'라리가',SA:'세리에A',BL1:'분데스리가',FL1:'리그1'};
+const list=document.getElementById('list');
+let current;
+function add(cls,text){const d=document.createElement('div');d.className=cls;d.textContent=text;list.appendChild(d);return d;}
+async function load(code,btn){
+  current=code;
+  document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));
+  list.innerHTML='';add('msg','불러오는 중...');
+  try{
+    const r=await fetch('/matches/'+code);
+    if(!r.ok) throw new Error(r.status);
+    const data=await r.json();
+    if(current!==code) return;
+    list.innerHTML='';
+    let last='';
+    const matches=data.matches.sort((a,b)=>b.utcDate.localeCompare(a.utcDate)).slice(0,40);
+    if(!matches.length) add('msg','끝난 경기가 없어요');
+    matches.forEach(m=>{
+      const date=new Date(m.utcDate).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+      if(date!==last){add('date',date);last=date;}
+      const card=add('card','');
+      [['span',m.homeTeam.shortName||m.homeTeam.name],['b',m.score.fullTime.home+' - '+m.score.fullTime.away],['span',m.awayTeam.shortName||m.awayTeam.name]]
+        .forEach(([tag,text])=>{const el=document.createElement(tag);el.textContent=text;card.appendChild(el);});
+    });
+  }catch(e){
+    if(current!==code) return;
+    list.innerHTML='';add('msg','불러오지 못했어요 ('+e.message+')');
+  }
+}
+Object.entries(LEAGUES).forEach(([code,name])=>{
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>load(code,b);
+  document.getElementById('leagues').appendChild(b);
+});
+load('PL',document.querySelector('button'));
+</script>
+</body>
+</html>
